@@ -3,15 +3,13 @@ FROM node:22-alpine AS build
 RUN apk add --no-cache openssl
 WORKDIR /app
 
-# Lockfile + every workspace's package.json (npm ci validates all of them).
+# Lockfile + the package.json of each workspace this image needs. npm tolerates
+# the other workspaces in the lockfile being absent, so the image builds even
+# before the other services are in the repo.
 COPY package.json package-lock.json tsconfig.service.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/service-kit/package.json packages/service-kit/
 COPY backend/auth-service/package.json backend/auth-service/
-COPY backend/organization-service/package.json backend/organization-service/
-COPY backend/project-service/package.json backend/project-service/
-COPY backend/document-service/package.json backend/document-service/
-COPY backend/notification-service/package.json backend/notification-service/
 COPY frontend/package.json frontend/
 
 # The Prisma schema must exist before install: postinstall runs `prisma generate`.
@@ -35,10 +33,6 @@ COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/service-kit/package.json packages/service-kit/
 COPY backend/auth-service/package.json backend/auth-service/
-COPY backend/organization-service/package.json backend/organization-service/
-COPY backend/project-service/package.json backend/project-service/
-COPY backend/document-service/package.json backend/document-service/
-COPY backend/notification-service/package.json backend/notification-service/
 COPY frontend/package.json frontend/
 COPY backend/auth-service/prisma backend/auth-service/prisma
 
