@@ -10,7 +10,6 @@ COPY package.json package-lock.json tsconfig.service.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/service-kit/package.json packages/service-kit/
 COPY backend/auth-service/package.json backend/auth-service/
-COPY frontend/package.json frontend/
 
 # The Prisma schema must exist before install: postinstall runs `prisma generate`.
 COPY backend/auth-service/prisma backend/auth-service/prisma
@@ -33,7 +32,6 @@ COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/service-kit/package.json packages/service-kit/
 COPY backend/auth-service/package.json backend/auth-service/
-COPY frontend/package.json frontend/
 COPY backend/auth-service/prisma backend/auth-service/prisma
 
 RUN npm ci --omit=dev -w packages/shared -w packages/service-kit -w backend/auth-service \
