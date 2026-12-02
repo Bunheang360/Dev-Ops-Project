@@ -123,7 +123,7 @@ export class NotificationsService {
     return presented;
   }
 
-  /** A deleted project takes its notifications with it — the cascade the monolith's FK did. */
+  /** A deleted project takes its notifications with it. There is no cross-database foreign key, so project-service calls this to clean up. */
   async deleteForProject(projectId: string) {
     const { count } = await this.prisma.notification.deleteMany({ where: { projectId } });
     return { count };

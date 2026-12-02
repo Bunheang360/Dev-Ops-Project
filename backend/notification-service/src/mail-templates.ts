@@ -2,8 +2,8 @@
  * Transactional email templates.
  *
  * Everything here is a plain string builder — no template engine, no MJML, no
- * runtime dependency. There are six messages, they change rarely, and a build
- * step for six strings costs more than it saves.
+ * runtime dependency. There are nine messages, they change rarely, and a build
+ * step for nine strings costs more than it saves.
  *
  * Two rules the layout enforces so individual templates cannot get them wrong:
  *
