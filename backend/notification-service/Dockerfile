@@ -24,7 +24,8 @@ RUN npm run build -w packages/shared -w packages/service-kit -w backend/notifica
 
 # ---- runtime stage: production dependencies + compiled output only ----------
 FROM node:22-alpine
-RUN apk add --no-cache openssl
+# apk upgrade pulls in Alpine security fixes released after the base image was built.
+RUN apk upgrade --no-cache && apk add --no-cache openssl
 ENV NODE_ENV=production
 WORKDIR /app
 
@@ -34,8 +35,12 @@ COPY packages/service-kit/package.json packages/service-kit/
 COPY backend/notification-service/package.json backend/notification-service/
 COPY backend/notification-service/prisma backend/notification-service/prisma
 
+# npm and yarn are removed afterwards: the service never runs them, and their
+# bundled dependencies are what image scanners flag in the Node base image.
 RUN npm ci --omit=dev -w packages/shared -w packages/service-kit -w backend/notification-service \
-      --no-audit --no-fund && npm cache clean --force
+      --no-audit --no-fund && npm cache clean --force \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+       /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 COPY --from=build /app/packages/shared/dist packages/shared/dist
 COPY --from=build /app/packages/service-kit/dist packages/service-kit/dist
