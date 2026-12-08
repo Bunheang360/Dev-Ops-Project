@@ -1,5 +1,5 @@
 /**
- * Trello-style fractional-index ordering, shared by columns and tasks. A new
+ * Fractional-index ordering, shared by columns and tasks. A new
  * item appended goes past the last position by a fixed gap; an item dropped
  * between two neighbours takes their midpoint. Good enough until a single
  * column sees thousands of reorders, at which point a rebalance pass

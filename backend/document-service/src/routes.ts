@@ -1,9 +1,11 @@
 import { Router, type RequestHandler } from 'express';
 import {
   createBlockSchema,
+  moveBlockSchema,
   updateBlockSchema,
   updateDocumentSchema,
   type CreateBlockInput,
+  type MoveBlockInput,
   type UpdateBlockInput,
   type UpdateDocumentInput,
 } from '@worksync/shared';
@@ -66,6 +68,21 @@ export function documentRoutes(
           currentProject(req),
           param(req, 'blockId'),
           req.body as UpdateBlockInput,
+        ),
+      );
+    },
+  );
+
+  router.patch(
+    '/blocks/:blockId/move',
+    requireRole('MEMBER'),
+    validate(moveBlockSchema),
+    async (req, res) => {
+      res.json(
+        await documents.moveBlock(
+          currentProject(req),
+          param(req, 'blockId'),
+          req.body as MoveBlockInput,
         ),
       );
     },

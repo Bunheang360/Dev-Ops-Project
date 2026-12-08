@@ -2,7 +2,7 @@
   "name": "document-service",
   "version": "0.1.0",
   "private": true,
-  "description": "WorkSync document-service: one Notion-style document per project, made of heading, paragraph and bullet blocks.",
+  "description": "WorkSync document-service: one block document per project, made of heading, paragraph and bullet blocks.",
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=.env src/server.ts",

@@ -8,6 +8,7 @@ import {
   Keyboard,
   LayoutDashboard,
   Moon,
+  PanelLeft,
   Search,
   Sun,
   Users,
@@ -23,6 +24,7 @@ import { useAuth } from '@/stores/auth';
 import type { BoardResponse } from '@/lib/types';
 import { useCommandPalette } from './command-store';
 import { ShortcutsDialog } from './shortcuts-dialog';
+import { useSidebarPrefs } from '@/stores/sidebar';
 import { useTheme } from '@/stores/theme';
 
 /**
@@ -51,6 +53,7 @@ export function CommandPalette() {
   const { organizations, activeOrgSlug } = useAuth();
   const org = organizations.find((o) => o.slug === activeOrgSlug) ?? organizations[0];
   const toggleTheme = useTheme((state) => state.toggle);
+  const toggleSidebar = useSidebarPrefs((state) => state.toggleCollapsed);
 
   const { data: projects } = useProjects(org?.slug);
 
@@ -181,6 +184,17 @@ export function CommandPalette() {
                     <Sun className="size-4 shrink-0 text-muted dark:hidden" aria-hidden />
                     <Moon className="hidden size-4 shrink-0 text-muted dark:block" aria-hidden />
                     Toggle theme
+                  </Row>
+                  <Row
+                    value="toggle sidebar collapse expand navigation"
+                    onSelect={() => run(toggleSidebar)}
+                  >
+                    <PanelLeft className="size-4 shrink-0 text-muted" aria-hidden />
+                    Collapse or expand sidebar
+                    <span className="ml-auto flex items-center gap-0.5">
+                      <Kbd>{modKey}</Kbd>
+                      <Kbd>{'\\'}</Kbd>
+                    </span>
                   </Row>
                   <Row value="keyboard shortcuts help" onSelect={openShortcuts}>
                     <Keyboard className="size-4 shrink-0 text-muted" aria-hidden />

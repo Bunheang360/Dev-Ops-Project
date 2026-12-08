@@ -4,7 +4,7 @@
 
 ## What it does
 
-Project docs — the Notion-like part. One document per project, made of HEADING / PARAGRAPH / BULLET blocks. Available on the PRO plan and above (the request is answered with HTTP 402 on FREE).
+Project docs. One document per project, made of HEADING / PARAGRAPH / BULLET blocks. Available on the PRO plan and above (the request is answered with HTTP 402 on FREE).
 
 ## Data it owns
 

@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut, Menu as MenuIcon, Moon, Search, Sun } from 'lucide-react';
 import { Suspense } from 'react';
 import { Logo } from '@/components/logo';
@@ -14,14 +14,20 @@ import { NotificationCenter } from '@/features/notifications/notification-center
 import { useAuth } from '@/stores/auth';
 import { useTheme } from '@/stores/theme';
 import { SECTIONS, sectionFor, type SectionKey } from './sections';
-import { Sidebar, SidebarLink, SidebarProvider, SidebarSection } from './sidebar';
+import {
+  Sidebar,
+  SidebarCollapseToggle,
+  SidebarLink,
+  SidebarProvider,
+  SidebarSection,
+} from './sidebar';
 import { useSidebar } from './sidebar-context';
 import { WorkspaceSwitcher } from './workspace-switcher';
 
 /**
- * The open manual. Left: the index (sidebar). Centre: the current leaf. Right,
- * on wide screens: the fore edge with one divider tab per section, the current
- * one pulled out and carrying the page's colour.
+ * The open manual. Left: the index (sidebar), which folds down to its divider
+ * tabs on wide screens. Right of it: the current leaf, with the section's
+ * colour carried by the running head and the band under the header.
  */
 export function AppShell() {
   const location = useLocation();
@@ -41,12 +47,7 @@ export function AppShell() {
           </a>
           <AppHeader section={section} />
           <div className="flex flex-1">
-            {/* The page: on wide screens it has a ruled fore edge the divider
-                tabs step out from behind. */}
-            <main
-              id="main"
-              className="min-w-0 flex-1 px-4 pb-10 pt-6 sm:px-8 lg:border-r lg:border-[var(--border-strong)] lg:shadow-[3px_0_6px_-4px_oklch(0.2_0.01_80/0.3)]"
-            >
+            <main id="main" className="min-w-0 flex-1 px-4 pb-10 pt-6 sm:px-8">
               {/* Keyed on the path so leaving a crashed screen clears the error. */}
               <ErrorBoundary resetKey={location.pathname}>
                 <Suspense fallback={<RouteFallback />}>
@@ -54,7 +55,6 @@ export function AppShell() {
                 </Suspense>
               </ErrorBoundary>
             </main>
-            <ForeEdge current={section} />
           </div>
         </div>
       </div>
@@ -74,23 +74,24 @@ function RouteFallback() {
 }
 
 function AppSidebar() {
+  const { collapsed } = useSidebar();
   const work = SECTIONS.slice(0, 4);
   const [members, security] = [SECTIONS[4]!, SECTIONS[5]!];
 
   return (
     <Sidebar>
-      <div className="px-5 pb-4 pt-5">
+      <div className={cn('pb-4 pt-5', collapsed ? 'flex justify-center px-2' : 'px-5')}>
         <Link to="/" className="inline-flex rounded-[var(--radius-control)]">
-          <Logo />
+          <Logo showWordmark={!collapsed} />
         </Link>
       </div>
 
-      <div className="px-3 pb-3">
-        <WorkspaceSwitcher />
+      <div className={cn('pb-3', collapsed ? 'px-2' : 'px-3')}>
+        <WorkspaceSwitcher compact={collapsed} />
       </div>
 
       <nav
-        className="flex-1 overflow-y-auto border-t border-[var(--border-subtle)] py-3"
+        className="flex-1 overflow-y-auto overflow-x-hidden border-t border-[var(--border-subtle)] py-3 [scrollbar-width:thin]"
         aria-label="Main"
       >
         <SidebarSection>
@@ -134,49 +135,9 @@ function AppSidebar() {
           </SidebarLink>
         </SidebarSection>
       </nav>
-    </Sidebar>
-  );
-}
 
-/**
- * The fore edge. Behind the page's ruled right edge, the manual's divider
- * boards step out: one tab per section, stacked down the full height, rounded
- * on their outer corners. The current section's board is pulled out furthest,
- * and its hue runs the full height as a band along the page edge — so the page
- * always says which part of the manual it is. Every tab is a link with a label.
- */
-function ForeEdge({ current }: { current: SectionKey }) {
-  return (
-    <nav
-      aria-label="Sections"
-      className="sticky top-[var(--header-height)] hidden h-[calc(100dvh-var(--header-height))] w-[var(--tab-rail-width)] shrink-0 lg:flex"
-    >
-      <span
-        className="w-1.5 shrink-0 border-r border-[var(--border-strong)] bg-[var(--section)]"
-        aria-hidden
-      />
-      <div className="flex flex-1 flex-col gap-px py-3">
-        {SECTIONS.map((section) => {
-          const isCurrent = section.key === current;
-          return (
-            <NavLink
-              key={section.key}
-              to={section.to}
-              end={section.end}
-              aria-current={isCurrent ? 'page' : undefined}
-              className={cn(
-                'type-caps flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-r-[var(--radius-control)] border border-l-0 border-[var(--border-strong)] text-[11.5px] [writing-mode:vertical-rl] duration-[90ms] [transition-timing-function:steps(2,end)]',
-                section.hue,
-                section.onHue,
-                isCurrent ? 'w-full' : 'w-[calc(100%-0.5rem)] hover:w-full',
-              )}
-            >
-              <span className="rotate-180 truncate py-2">{section.label}</span>
-            </NavLink>
-          );
-        })}
-      </div>
-    </nav>
+      <SidebarCollapseToggle />
+    </Sidebar>
   );
 }
 

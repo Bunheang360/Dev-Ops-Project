@@ -9,7 +9,7 @@ const buttonVariants = cva(
   // Press is a 1px drop (the leaf meeting the board), not a scale. State changes
   // hinge in two frames rather than easing. Disabled substitutes stock and ink
   // colours instead of lowering opacity, so the label stays legible.
-  'type-caps inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] border text-[12.5px] cursor-pointer select-none transition-[background-color,border-color,color,box-shadow,transform] duration-[90ms] [transition-timing-function:steps(2,end)] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] data-[inactive]:pointer-events-none data-[inactive]:cursor-not-allowed data-[inactive]:shadow-none data-[inactive]:active:translate-y-0 [&_svg]:shrink-0',
+  'type-caps inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] border text-[12.5px] cursor-pointer select-none transition-[background-color,border-color,color,box-shadow,translate] duration-[90ms] [transition-timing-function:steps(2,end)] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] data-[inactive]:pointer-events-none data-[inactive]:cursor-not-allowed data-[inactive]:shadow-none data-[inactive]:active:translate-y-0 [&_svg]:shrink-0',
   {
     variants: {
       variant: {

@@ -262,7 +262,7 @@ export class TasksService {
       }),
       this.prisma.column.findFirst({
         where: { id: input.columnId, projectId: project.id },
-        select: { id: true, name: true },
+        select: { id: true, name: true, isTerminal: true },
       }),
     ]);
 
@@ -301,6 +301,8 @@ export class TasksService {
         await this.logActivity(tx, taskId, actorId, 'MOVED', {
           fromColumn: task.column.name,
           toColumn: targetColumn.name,
+          // Read by the dashboard's "completed" count; the name alone can't say it.
+          toTerminal: targetColumn.isTerminal,
         });
       }
 

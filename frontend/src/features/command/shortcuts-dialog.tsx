@@ -8,6 +8,7 @@ const GROUPS: { heading: string; rows: { keys: string[]; label: string }[] }[] =
     heading: 'Anywhere',
     rows: [
       { keys: [modKey, 'K'], label: 'Open the command palette' },
+      { keys: [modKey, '\\'], label: 'Collapse or expand the sidebar' },
       { keys: ['?'], label: 'Show this list' },
       { keys: ['Esc'], label: 'Close the open dialog' },
     ],

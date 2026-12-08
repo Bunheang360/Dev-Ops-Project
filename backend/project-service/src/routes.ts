@@ -47,6 +47,11 @@ import type { ProjectsService } from './projects.service';
 import type { Realtime } from './realtime';
 import type { TasksService } from './tasks.service';
 
+const dashboardQuerySchema = z.object({
+  /** The instant the caller's local day began, e.g. 2026-12-07T17:00:00.000Z in UTC+7. */
+  today: z.string().datetime({ offset: true }).optional(),
+});
+
 export interface Services {
   projects: ProjectsService;
   tasks: TasksService;
@@ -75,8 +80,10 @@ export function workspaceRoutes(
   const workspace = Router({ mergeParams: true });
   workspace.use(requireAuth, requireOrg(resolveMembership));
 
+  // `today` is the caller's local midnight, so "overdue" flips when theirs does, not UTC's.
   workspace.get('/dashboard', async (req, res) => {
-    res.json(await dashboard.get(currentMembership(req)));
+    const today = dashboardQuerySchema.safeParse(req.query).data?.today;
+    res.json(await dashboard.get(currentMembership(req), currentUser(req).id, today));
   });
 
   /* --------------------------------- projects -------------------------------- */

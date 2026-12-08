@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { FolderKanban, Plus } from 'lucide-react';
 import { hasRole } from '@worksync/shared';
 import { Badge, Card, EmptyState, Skeleton } from '@/components/ui/primitives';
@@ -30,7 +30,22 @@ export function ProjectsPage() {
     refetch,
     isRefetching,
   } = useProjects(org?.slug);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [createOpen, setCreateOpen] = useState(() => searchParams.get('new') === '1');
+
+  // `?new=1` (the dashboard's New project) opens the dialog once. Dropping the
+  // param keeps back/refresh from reopening it after it was dismissed.
+  useEffect(() => {
+    if (searchParams.get('new') !== '1') return;
+    setCreateOpen(true);
+    setSearchParams(
+      (params) => {
+        params.delete('new');
+        return params;
+      },
+      { replace: true },
+    );
+  }, [searchParams, setSearchParams]);
 
   if (!org) return null;
 

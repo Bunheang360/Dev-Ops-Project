@@ -29,13 +29,6 @@ import { LabelPicker } from './label-picker';
 import { PriorityBadge } from './priority-badge';
 import { QueryError } from '@/components/query-error';
 
-const PRIORITY_LABEL: Record<TaskPriority, string> = {
-  LOW: 'Low',
-  MEDIUM: 'Medium',
-  HIGH: 'High',
-  URGENT: 'Urgent',
-};
-
 export function TaskDetailDrawer({
   orgSlug,
   projectId,
@@ -356,7 +349,7 @@ export function TaskDetailDrawer({
                   <SelectContent>
                     {TASK_PRIORITIES.map((priority) => (
                       <SelectItem key={priority} value={priority}>
-                        {PRIORITY_LABEL[priority]}
+                        <PriorityBadge priority={priority} />
                       </SelectItem>
                     ))}
                   </SelectContent>

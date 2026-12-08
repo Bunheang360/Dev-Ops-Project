@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ListFilter, Search, Tag, Users, X } from 'lucide-react';
-import { TASK_PRIORITIES, type TaskPriority } from '@worksync/shared';
+import { TASK_PRIORITIES } from '@worksync/shared';
 import { Button } from '@/components/ui/button';
 import { inputClasses } from '@/components/ui/field';
 import { Kbd } from '@/components/ui/kbd';
@@ -20,13 +20,7 @@ import type { Member } from '@/lib/types';
 import { useLabels } from '../hooks/use-labels';
 import type { BoardFilters } from '../hooks/use-board-filters';
 import { LabelBadge } from './label-badge';
-
-const PRIORITY_LABEL: Record<TaskPriority, string> = {
-  LOW: 'Low',
-  MEDIUM: 'Medium',
-  HIGH: 'High',
-  URGENT: 'Urgent',
-};
+import { PriorityBadge } from './priority-badge';
 
 /**
  * Search and facet filters for the board.
@@ -145,7 +139,7 @@ export function BoardToolbar({
             checked={filters.priorities.includes(priority)}
             onCheckedChange={() => toggle('priority', filters.priorities, priority)}
           >
-            {PRIORITY_LABEL[priority]}
+            <PriorityBadge priority={priority} />
           </MenuCheckboxItem>
         ))}
       </FacetMenu>
