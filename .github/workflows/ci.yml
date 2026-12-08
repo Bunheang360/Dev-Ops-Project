@@ -7,9 +7,10 @@ name: CI/CD
 #          plus the gateway and push them to Docker Hub, tagged with the commit
 #          SHA and `latest`. A service without a Dockerfile yet is skipped, so
 #          the pipeline stays green while the team adds them one by one.
-#  deploy  every push to main, after images: call each service's Render deploy
-#          hook with the image tagged by this commit. The frontend is hosted on
-#          Vercel, which builds and deploys it from Git by itself.
+#  deploy  every push to main, after images: call each Render deploy hook (the
+#          five services and the gateway, which serves the frontend) with the
+#          image tagged by this commit. Vercel, if connected, deploys its own
+#          copy of the frontend from Git.
 
 on:
   push:
@@ -130,11 +131,13 @@ jobs:
             hook: RENDER_HOOK_DOCUMENT
           - name: notification-service
             hook: RENDER_HOOK_NOTIFICATION
+          - name: gateway
+            hook: RENDER_HOOK_GATEWAY
     steps:
       # Each Render web service runs the image this run just pushed. Its deploy
       # hook (Render → service → Settings → Deploy Hook) is a GitHub secret; the
       # imgURL parameter pins the deploy to this commit's tag instead of latest.
-      # The frontend is not here: Vercel deploys it from Git on its own.
+      # The gateway image carries the built frontend, so this also ships it.
       - name: Trigger Render deploy
         env:
           HOOK: ${{ secrets[matrix.hook] }}
