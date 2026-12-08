@@ -105,6 +105,11 @@
   --tone-danger-border: oklch(0.82 0.09 30);
   --tone-danger-text: oklch(0.47 0.18 30);
 
+  /* Alert: the one solid red stamp, for Urgent and for "this is late". White
+     text on it is ~5:1. Reserved for things that need someone now. */
+  --alert-solid: oklch(0.52 0.2 30);
+  --on-alert-solid: oklch(0.99 0 0);
+
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -113,6 +118,7 @@
   --space-6: 2rem;
 
   --sidebar-width: 15.5rem;
+  --sidebar-collapsed-width: 4rem;
   --header-height: 3.75rem;
   --tab-rail-width: 2.75rem;
 
@@ -187,6 +193,9 @@
   --tone-danger-bg: oklch(0.29 0.06 30);
   --tone-danger-border: oklch(0.46 0.12 30);
   --tone-danger-text: oklch(0.88 0.07 30);
+
+  --alert-solid: oklch(0.56 0.19 30);
+  --on-alert-solid: oklch(0.99 0 0);
 }
 
 @layer base {
@@ -281,6 +290,26 @@
     letter-spacing: 0.06em;
   }
 
+  /* Document titles: condensed and heavy like the display face, but set in the
+     case the writer typed — a title is content, not a label. */
+  .type-title {
+    font-family: var(--font-sans);
+    font-stretch: 80%;
+    font-weight: 750;
+    letter-spacing: -0.01em;
+    line-height: 1.05;
+  }
+
+  /* Headings inside a document: sentence case, a step above the body text. */
+  .type-doc-heading {
+    font-family: var(--font-sans);
+    font-stretch: 88%;
+    font-weight: 650;
+    font-size: 1.375rem;
+    letter-spacing: -0.005em;
+    line-height: 1.3;
+  }
+
   /* Long-form reading: docs, descriptions, page summaries. */
   .type-read {
     font-family: var(--font-serif);
@@ -320,6 +349,13 @@
     animation: fade-in 90ms steps(2, end);
   }
 
+  /* Centring uses Tailwind v4's `translate` property, which composes with
+     `transform`, so these keyframes rotate only. Putting translate(-50%, -50%)
+     in them as well shifted the leaf twice and it jumped on open and close. */
+  .dialog-content {
+    transform-origin: top center;
+  }
+
   [data-state='open'].dialog-content {
     animation: hinge-in 120ms steps(2, end);
   }
@@ -339,6 +375,16 @@
   [data-state='open'].popover-content {
     animation: leaf-in 90ms steps(2, end);
   }
+
+  /* Document blocks: a new one drops onto the page, a removed one lifts off. */
+  .block-enter {
+    animation: leaf-in 90ms steps(2, end);
+  }
+
+  .block-exit {
+    animation: leaf-out 90ms steps(2, end) forwards;
+    pointer-events: none;
+  }
 }
 
 @keyframes fade-in {
@@ -357,15 +403,21 @@
 @keyframes hinge-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) perspective(900px) rotateX(-8deg);
-    transform-origin: top center;
+    transform: perspective(900px) rotateX(-8deg);
   }
 }
 
 @keyframes hinge-out {
   to {
     opacity: 0;
-    transform: translate(-50%, -50%) perspective(900px) rotateX(-6deg);
+    transform: perspective(900px) rotateX(-6deg);
+  }
+}
+
+@keyframes leaf-out {
+  to {
+    opacity: 0;
+    transform: translateY(-3px);
   }
 }
 

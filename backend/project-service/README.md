@@ -6,6 +6,8 @@
 
 The work itself: projects, Kanban boards (columns), tasks with subtasks, assignees and labels, comments, the task activity log, per-project analytics and the workspace dashboard. It also runs the **Socket.IO** server that pushes live board changes, presence and notifications to browsers.
 
+**Dashboard counts.** `GET …/dashboard?today=<ISO instant of the caller's local midnight>` sets where "overdue" starts. Overdue and completed work are counted only in projects with a column marked as finished. "Completed" counts moves into such a column using the `toTerminal` flag on MOVED activity, so moves logged before that flag existed don't count.
+
 ## Data it owns
 
 Project, Column, Task, TaskAssignee, Comment, Label, TaskLabel, TaskActivity — see [`prisma/schema.prisma`](prisma/schema.prisma). No other service reads these tables.

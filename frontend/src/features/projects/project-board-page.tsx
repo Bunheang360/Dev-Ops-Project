@@ -37,6 +37,8 @@ import { PresenceBar } from './components/presence-bar';
 import { TaskCard } from './components/task-card';
 import { TaskDetailDrawer } from './components/task-detail-drawer';
 import type { Task } from '@/lib/types';
+import { ProjectViewSwitch } from './components/project-view-switch';
+import { ProjectKey } from './components/project-key';
 
 export function ProjectBoardPage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -229,9 +231,7 @@ export function ProjectBoardPage() {
       <header className="mb-3 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="type-data shrink-0 rounded-[2px] border border-[var(--border-strong)] bg-tab-orange px-1.5 py-px text-[12px] font-semibold text-[oklch(0.18_0.01_80)]">
-              {board.project.key}
-            </span>
+            <ProjectKey value={board.project.key} />
             <h1 className="type-display truncate text-[34px] sm:text-[42px]">
               {board.project.name}
             </h1>
@@ -247,6 +247,7 @@ export function ProjectBoardPage() {
               </span>
             ) : null}
             <PresenceBar />
+            <ProjectViewSwitch projectId={projectId} />
             {canInvite ? (
               <Button variant="secondary" size="sm" onClick={() => setInviteOpen(true)}>
                 <UserPlus aria-hidden />

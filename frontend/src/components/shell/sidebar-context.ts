@@ -3,6 +3,9 @@ import { createContext, useContext } from 'react';
 export interface SidebarState {
   open: boolean;
   isDesktop: boolean;
+  /** Desktop rail collapsed to section tabs. Always false on small screens. */
+  collapsed: boolean;
+  toggleCollapsed: () => void;
   setOpen: (open: boolean) => void;
   toggle: () => void;
 }

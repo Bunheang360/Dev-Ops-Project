@@ -10,8 +10,9 @@ const PRIORITY_LABEL: Record<string, string> = {
 const PRIORITY_BAR_CLASS: Record<string, string> = {
   LOW: 'bg-[var(--border-subtle)]',
   MEDIUM: 'bg-[color-mix(in_oklch,var(--ink)_45%,var(--surface))]',
-  HIGH: 'bg-[color-mix(in_oklch,var(--ink)_72%,var(--surface))]',
-  URGENT: 'bg-[var(--ink)]',
+  // Same ladder as the priority stamp: amber for High, the alert red for Urgent.
+  HIGH: 'bg-[var(--tone-warning-border)]',
+  URGENT: 'bg-[var(--alert-solid)]',
 };
 
 export function PriorityBarChart({ byPriority }: { byPriority: AnalyticsResponse['byPriority'] }) {

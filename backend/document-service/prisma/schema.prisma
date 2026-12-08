@@ -36,7 +36,7 @@ model DocumentBlock {
   documentId String            @db.Uuid
   type       DocumentBlockType @default(PARAGRAPH)
   content    String            @default("")
-  /// Fractional index; blocks are appended in order.
+  /// Fractional index: a block inserted or moved takes the midpoint of its neighbours.
   position   Float
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt

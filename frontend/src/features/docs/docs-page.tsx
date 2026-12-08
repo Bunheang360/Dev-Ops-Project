@@ -4,11 +4,11 @@ import { Card, EmptyState, Skeleton } from '@/components/ui/primitives';
 import { QueryError } from '@/components/query-error';
 import { useAuth } from '@/stores/auth';
 import { useProjects } from '@/features/projects/hooks/use-projects';
+import { ProjectKey } from '@/features/projects/components/project-key';
 
 /**
- * Top-level entry point for Docs. One document per project (Phase 7 scope
- * cut — see plan), so this page is a picker: choose a project, land on its
- * doc at /projects/:projectId/docs.
+ * Top-level entry point for Docs. Each project has one document, so this page
+ * is a picker: choose a project, land on its doc at /projects/:projectId/docs.
  */
 export function DocsPage() {
   const { organizations, activeOrgSlug } = useAuth();
@@ -28,9 +28,6 @@ export function DocsPage() {
     <div className="mx-auto w-full max-w-5xl space-y-5">
       <header>
         <h1 className="type-display text-[44px] sm:text-[56px]">Docs</h1>
-        <p className="type-read mt-3 max-w-[62ch] text-body">
-          Each project has one shared document — pick one below.
-        </p>
       </header>
 
       {isError ? (
@@ -49,15 +46,15 @@ export function DocsPage() {
       ) : projects && projects.length > 0 ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {projects.map((project) => (
-            <Link key={project.id} to={`/projects/${project.id}/docs`}>
-              <Card className="flex h-full items-center gap-3 p-5 transition-colors hover:border-[var(--border-strong)]">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-brand-600/10 text-[color:var(--text-strong)]">
-                  <FileText className="size-4" aria-hidden />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{project.name}</p>
-                  <p className="text-xs text-muted">{project.key}</p>
-                </div>
+            <Link key={project.id} to={`/projects/${project.id}/docs`} className="group">
+              {/* Hover darkens the rule; the card stays put so a grid doesn't twitch under the pointer. */}
+              <Card className="flex h-full items-center gap-3 p-5 transition-[border-color,background-color] duration-[90ms] [transition-timing-function:steps(2,end)] group-hover:border-[var(--border-strong)] group-hover:bg-[var(--surface-muted)]">
+                <ProjectKey value={project.key} />
+                <p className="min-w-0 flex-1 truncate text-sm font-semibold">{project.name}</p>
+                <FileText
+                  className="size-4 shrink-0 text-muted transition-colors duration-[90ms] [transition-timing-function:steps(2,end)] group-hover:text-[color:var(--text-strong)]"
+                  aria-hidden
+                />
               </Card>
             </Link>
           ))}

@@ -226,30 +226,54 @@ export interface DashboardActivity {
   createdAt: string;
   actor: AuthUser;
   task: { id: string; key: string; title: string; projectId: string };
+  /** The column a MOVED task landed in; null for every other type. */
+  toColumn: string | null;
+}
+
+export interface DashboardProject {
+  id: string;
+  key: string;
+  name: string;
+  status: ProjectStatus;
+  updatedAt: string;
+  dueDate: string | null;
+  taskCount: number;
+  doneTaskCount: number;
+  overdueCount: number;
+  /** This project has a column marked as finished, so `doneTaskCount` means something. */
+  tracksCompletion: boolean;
 }
 
 export interface DashboardResponse {
   projectCount: number;
   taskCount: number;
   /**
-   * True once any column in the workspace is marked `isTerminal`. Until then the
-   * open/done split is meaningless — nothing has declared what finished means —
-   * so the dashboard shows a plain total instead of reporting every task as
-   * outstanding.
+   * True once any column in the workspace is marked `isTerminal`. Until then
+   * overdue and completed can't be told apart from finished work, so the
+   * dashboard shows a dash instead of a number it can't stand behind.
    */
   tracksCompletion: boolean;
-  doneTaskCount: number;
-  openTaskCount: number;
-  myTaskCount: number;
-  recentProjects: {
-    id: string;
-    key: string;
-    name: string;
-    status: ProjectStatus;
-    updatedAt: string;
-    taskCount: number;
-  }[];
+  /** Overdue and completed are counted only in projects that track completion. */
+  counts: {
+    myOpen: number;
+    myOverdue: number;
+    myDueThisWeek: number;
+    overdue: number;
+    overdueProjects: number;
+    /** Rolling: the last 7 days, and the 7 before that. */
+    completedThisWeek: number;
+    completedLastWeek: number;
+    createdThisWeek: number;
+    createdLastWeek: number;
+  };
   myTasks: DashboardTask[];
+  attention: {
+    overdueByProject: { projectId: string; key: string; name: string; count: number }[];
+    unassignedUrgent: DashboardTask[];
+    unassignedUrgentCount: number;
+    projectsPastDue: { id: string; key: string; name: string; dueDate: string }[];
+  };
+  recentProjects: DashboardProject[];
   recentActivity: DashboardActivity[];
 }
 

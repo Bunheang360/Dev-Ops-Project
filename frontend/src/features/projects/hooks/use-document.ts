@@ -1,73 +1,40 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateBlockInput, UpdateBlockInput, UpdateDocumentInput } from '@worksync/shared';
+import { useQuery } from '@tanstack/react-query';
+import type {
+  CreateBlockInput,
+  MoveBlockInput,
+  UpdateBlockInput,
+  UpdateDocumentInput,
+} from '@worksync/shared';
 import { api } from '@/lib/api';
 import type { DocumentBlock, ProjectDocument } from '@/lib/types';
 
-function docKey(orgSlug: string | undefined, projectId: string | undefined) {
+export function documentKey(orgSlug: string | undefined, projectId: string | undefined) {
   return ['document', orgSlug, projectId] as const;
 }
 
 export function useDocument(orgSlug: string | undefined, projectId: string | undefined) {
   return useQuery<ProjectDocument>({
-    queryKey: docKey(orgSlug, projectId),
+    queryKey: documentKey(orgSlug, projectId),
     queryFn: () =>
       api.get<ProjectDocument>(`/organizations/${orgSlug}/projects/${projectId}/document`),
     enabled: Boolean(orgSlug) && Boolean(projectId),
   });
 }
 
-export function useUpdateDocument(orgSlug: string | undefined, projectId: string | undefined) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: UpdateDocumentInput) =>
-      api.patch<ProjectDocument>(`/organizations/${orgSlug}/projects/${projectId}/document`, input),
-    onSuccess: (doc) =>
-      queryClient.setQueryData<ProjectDocument>(docKey(orgSlug, projectId), (current) =>
-        current ? { ...current, title: doc.title } : current,
-      ),
-  });
-}
-
-export function useCreateBlock(orgSlug: string | undefined, projectId: string | undefined) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: CreateBlockInput) =>
-      api.post<DocumentBlock>(
-        `/organizations/${orgSlug}/projects/${projectId}/document/blocks`,
-        input,
-      ),
-    onSuccess: (block) =>
-      queryClient.setQueryData<ProjectDocument>(docKey(orgSlug, projectId), (current) =>
-        current ? { ...current, blocks: [...current.blocks, block] } : current,
-      ),
-  });
-}
-
-export function useUpdateBlock(orgSlug: string | undefined, projectId: string | undefined) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ blockId, ...input }: UpdateBlockInput & { blockId: string }) =>
-      api.patch<DocumentBlock>(
-        `/organizations/${orgSlug}/projects/${projectId}/document/blocks/${blockId}`,
-        input,
-      ),
-    onSuccess: (block) =>
-      queryClient.setQueryData<ProjectDocument>(docKey(orgSlug, projectId), (current) =>
-        current
-          ? { ...current, blocks: current.blocks.map((b) => (b.id === block.id ? block : b)) }
-          : current,
-      ),
-  });
-}
-
-export function useDeleteBlock(orgSlug: string | undefined, projectId: string | undefined) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (blockId: string) =>
-      api.delete(`/organizations/${orgSlug}/projects/${projectId}/document/blocks/${blockId}`),
-    onSuccess: (_data, blockId) =>
-      queryClient.setQueryData<ProjectDocument>(docKey(orgSlug, projectId), (current) =>
-        current ? { ...current, blocks: current.blocks.filter((b) => b.id !== blockId) } : current,
-      ),
-  });
+/**
+ * The document's write calls, unwrapped. The editor applies every change to its
+ * own state first and sends these in order behind it, so they are plain
+ * functions rather than mutations with their own cache updates.
+ */
+export function documentApi(orgSlug: string, projectId: string) {
+  const base = `/organizations/${orgSlug}/projects/${projectId}/document`;
+  return {
+    updateTitle: (input: UpdateDocumentInput) => api.patch<ProjectDocument>(base, input),
+    createBlock: (input: CreateBlockInput) => api.post<DocumentBlock>(`${base}/blocks`, input),
+    updateBlock: (blockId: string, input: UpdateBlockInput) =>
+      api.patch<DocumentBlock>(`${base}/blocks/${blockId}`, input),
+    moveBlock: (blockId: string, input: MoveBlockInput) =>
+      api.patch<DocumentBlock>(`${base}/blocks/${blockId}/move`, input),
+    deleteBlock: (blockId: string) => api.delete(`${base}/blocks/${blockId}`),
+  };
 }

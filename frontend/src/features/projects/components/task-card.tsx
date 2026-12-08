@@ -5,8 +5,9 @@ import { useSearchParams } from 'react-router-dom';
 import type { Task } from '@/lib/types';
 import { Avatar } from '@/components/ui/primitives';
 import { cn } from '@/lib/cn';
-import { formatDueDate } from '@/lib/format';
+import { daysUntil } from '@/lib/format';
 import { LabelBadge } from './label-badge';
+import { DueStamp } from './due-stamp';
 import { PriorityBadge } from './priority-badge';
 
 /**
@@ -43,7 +44,10 @@ export function TaskCard({
 
   const commentCount = task._count?.comments ?? task.comments?.length ?? 0;
   const subtaskCount = task._count?.subtasks ?? task.subtasks?.length ?? 0;
-  const due = task.dueDate ? formatDueDate(task.dueDate) : null;
+  const overdue = task.dueDate ? daysUntil(task.dueDate) < 0 : false;
+  // A red rule down the left edge picks the card out of a column at a glance.
+  // Kept for work that needs someone now: Urgent, or already late.
+  const alarming = task.priority === 'URGENT' || overdue;
 
   function open() {
     setSearchParams((prev) => {
@@ -62,6 +66,8 @@ export function TaskCard({
         // A leaf: white stock, one hairline, a short shadow; the rule darkens
         // to ink on hover so the card reads as picked out of the stack.
         'leaf group relative hover:border-[var(--border-strong)]',
+        alarming &&
+          'before:absolute before:-inset-y-px before:-left-px before:w-[3px] before:rounded-l-[var(--radius-card)] before:bg-[var(--alert-solid)]',
         // The original stays in place at reduced opacity as a drop hint while
         // the DragOverlay copy follows the pointer.
         isDragging && !isOverlay && 'opacity-40',
@@ -104,19 +110,7 @@ export function TaskCard({
           </div>
 
           <div className="flex items-center gap-2">
-            {due ? (
-              <span
-                className={cn(
-                  'type-data text-[11px]',
-                  due.tone === 'overdue' &&
-                    'font-bold text-[color:var(--text-strong)] underline decoration-2 underline-offset-2',
-                  due.tone === 'soon' && 'text-[color:var(--tone-warning-text)]',
-                  due.tone === 'normal' && 'text-muted',
-                )}
-              >
-                {due.label}
-              </span>
-            ) : null}
+            {task.dueDate ? <DueStamp dueDate={task.dueDate} /> : null}
 
             {/* Count only — there's no "done column" concept yet, so a completion
                 fraction would be a guess. Revisit if a column-is-terminal flag
