@@ -6,10 +6,10 @@ name: CI/CD
 #  security  every push and pull request, alongside verify:
 #              Gitleaks   scans the whole git history for committed secrets.
 #              npm audit  checks production dependencies; fails on critical.
-#  changes   push to main: works out which images this push affects, from the
-#            files it changed. A change under packages/, the root package files
-#            or this workflow rebuilds everything. Run the workflow by hand on
-#            main (workflow_dispatch) to rebuild and redeploy everything.
+#  changes   works out which images are affected, from the files changed: by
+#            the push on main, or by the whole pull request. A change under
+#            packages/, the root package files or this workflow rebuilds
+#            everything, as does running the workflow by hand.
 #  images    after verify, security and changes: build each affected image,
 #            scan it with Trivy (fails on a critical vulnerability that has a
 #            fix), and only then push it to Docker Hub, tagged with the commit
@@ -17,6 +17,10 @@ name: CI/CD
 #  deploy    after images: call the Render deploy hook of each affected service
 #            with the image tagged by this commit. The frontend is hosted on
 #            Vercel, which builds and deploys it from Git by itself.
+#
+#  Pull requests (and manual runs on other branches) are a dry run of the same
+#  pipeline: images are built and scanned, but never pushed or deployed. Only
+#  main publishes.
 
 on:
   push:
@@ -89,7 +93,6 @@ jobs:
 
   changes:
     name: Detect changed images
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -103,7 +106,8 @@ jobs:
       - name: Pick images to build
         id: pick
         env:
-          BEFORE: ${{ github.event.before }}
+          # On a pull request: everything the PR changes against its base.
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
           EVENT: ${{ github.event_name }}
         run: |
           # name | Dockerfile | paths that affect it | Render hook secret ("-" = not on Render)
@@ -165,11 +169,14 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.images) }}
     env:
-      REPO: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/worksync-${{ matrix.name }}
+      REPO: docker.io/${{ secrets.DOCKERHUB_USERNAME || 'dry-run' }}/worksync-${{ matrix.name }}
+      # Only a push to main (or a manual run on main) publishes images.
+      PUBLISH: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     steps:
       - uses: actions/checkout@v7
 
       - name: Log in to Docker Hub
+        if: env.PUBLISH == 'true'
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -205,14 +212,22 @@ jobs:
             --skip-db-update --quiet "$REPO:$GITHUB_SHA"
 
       - name: Push
+        if: env.PUBLISH == 'true'
         run: |
           docker push "$REPO:$GITHUB_SHA"
           docker push "$REPO:latest"
 
+      - name: Dry run summary
+        if: env.PUBLISH != 'true'
+        run: |
+          echo "::notice title=${{ matrix.name }}::Dry run: image built and passed Trivy; not pushed (only main publishes)."
+
   deploy:
     name: Deploy · ${{ matrix.name }}
     needs: [changes, images]
-    if: needs.changes.outputs.deploys != '[]'
+    if: >-
+      needs.changes.outputs.deploys != '[]' &&
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     strategy:
