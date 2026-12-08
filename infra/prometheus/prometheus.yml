@@ -30,6 +30,26 @@ scrape_configs:
     static_configs:
       - targets: [cadvisor:8080]
 
+  # Host CPU, memory, disk, network.
+  - job_name: node
+    static_configs:
+      - targets: [node-exporter:9100]
+
+  # One postgres_exporter per service database.
+  - job_name: postgres
+    static_configs:
+      - targets:
+          - auth-db-exporter:9187
+          - organization-db-exporter:9187
+          - project-db-exporter:9187
+          - document-db-exporter:9187
+          - notification-db-exporter:9187
+    relabel_configs:
+      # "auth-db-exporter:9187" → db="auth-db"
+      - source_labels: [__address__]
+        regex: '([^:]+)-exporter:\d+'
+        target_label: db
+
   - job_name: prometheus
     static_configs:
       - targets: [localhost:9090]
