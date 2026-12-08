@@ -11,7 +11,8 @@ import { Notifier } from './notifier';
 
 const ACTOR = { id: 'user-actor', email: 'ada@example.com', name: 'Ada' };
 
-function build(members: { id: string; userId: string }[]) {
+/** `createdById` defaults to the actor, so only tests about the creator see one. */
+function build(members: { id: string; userId: string }[], createdById: string = ACTOR.id) {
   const prisma = {
     taskAssignee: {
       findMany: vi.fn().mockResolvedValue(members.map((m) => ({ memberId: m.id }))),
@@ -21,6 +22,7 @@ function build(members: { id: string; userId: string }[]) {
         id: 'task-1',
         key: 'WEB-7',
         title: 'Fix login',
+        createdById,
         project: { id: 'project-1', name: 'Website' },
       }),
     },
@@ -117,6 +119,81 @@ describe('Notifier.taskEvent', () => {
     expect(notifications.post).toHaveBeenCalledWith(
       '/internal/notifications',
       expect.objectContaining({ type: 'COMMENT_ADDED', recipientIds: ['user-1'] }),
+    );
+  });
+
+  it('tells the task creator about a comment from the only assignee', async () => {
+    // Bunheang creates the task and assigns it to Cheadara only; Cheadara comments.
+    // Assignees minus the commenter is nobody, so without the creator nobody hears.
+    const { notifier, notifications } = build(
+      [{ id: 'member-actor', userId: ACTOR.id }],
+      'user-creator',
+    );
+
+    await notifier.taskEvent({
+      organizationId: 'org-1',
+      projectId: 'project-1',
+      taskId: 'task-1',
+      actor: ACTOR,
+      type: 'COMMENT_ADDED',
+    });
+
+    expect(notifications.post).toHaveBeenCalledWith(
+      '/internal/notifications',
+      expect.objectContaining({ type: 'COMMENT_ADDED', recipientIds: ['user-creator'] }),
+    );
+  });
+
+  it('lists a creator who is also an assignee once', async () => {
+    const { notifier, notifications } = build([{ id: 'member-1', userId: 'user-1' }], 'user-1');
+
+    await notifier.taskEvent({
+      organizationId: 'org-1',
+      projectId: 'project-1',
+      taskId: 'task-1',
+      actor: ACTOR,
+      type: 'COMMENT_ADDED',
+    });
+
+    expect(notifications.post).toHaveBeenCalledWith(
+      '/internal/notifications',
+      expect.objectContaining({ recipientIds: ['user-1'] }),
+    );
+  });
+
+  it('does not tell the creator about their own comment on an unassigned task', async () => {
+    const { notifier, notifications, organizations } = build([]);
+
+    await notifier.taskEvent({
+      organizationId: 'org-1',
+      projectId: 'project-1',
+      taskId: 'task-1',
+      actor: ACTOR,
+      type: 'COMMENT_ADDED',
+    });
+
+    expect(organizations.post).not.toHaveBeenCalled();
+    expect(notifications.post).not.toHaveBeenCalled();
+  });
+
+  it('does not add the creator to assignment notifications', async () => {
+    const { notifier, notifications } = build(
+      [{ id: 'member-1', userId: 'user-1' }],
+      'user-creator',
+    );
+
+    await notifier.taskEvent({
+      organizationId: 'org-1',
+      projectId: 'project-1',
+      taskId: 'task-1',
+      actor: ACTOR,
+      type: 'TASK_ASSIGNED',
+      memberIds: ['member-1'],
+    });
+
+    expect(notifications.post).toHaveBeenCalledWith(
+      '/internal/notifications',
+      expect.objectContaining({ type: 'TASK_ASSIGNED', recipientIds: ['user-1'] }),
     );
   });
 
