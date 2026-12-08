@@ -1,0 +1,35 @@
+# Prometheus scrape config. Each service serves /metrics on its own port inside
+# the Docker network (the gateway never exposes it).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # The five WorkSync services: request rate, latency, errors, service-to-service
+  # calls, and Node.js process CPU/memory.
+  - job_name: services
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - auth-service:4001
+          - organization-service:4002
+          - project-service:4003
+          - document-service:4004
+          - notification-service:4005
+    relabel_configs:
+      # "auth-service:4001" → service="auth-service"
+      - source_labels: [__address__]
+        regex: '([^:]+):\d+'
+        target_label: service
+
+  # Per-container CPU, memory and network for every container (databases included).
+  - job_name: cadvisor
+    static_configs:
+      - targets: [cadvisor:8080]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]
