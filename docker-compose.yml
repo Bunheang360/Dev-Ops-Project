@@ -5,7 +5,7 @@
 #
 #   App ............ http://localhost:8080
 #   Grafana ........ http://localhost:3000   (admin / GRAFANA_ADMIN_PASSWORD)
-#   Prometheus ..... http://localhost:9090
+#   Prometheus ..... http://localhost:9090   (PROMETHEUS_PORT in .env)
 #
 # Five services, each with its OWN Postgres container — no service can read
 # another's tables; they talk over REST on the internal network instead. Only
@@ -52,10 +52,19 @@ x-postgres: &postgres
     POSTGRES_USER: worksync
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-worksync}
   healthcheck:
-    test: ['CMD-SHELL', 'pg_isready -U worksync']
+    test: ['CMD-SHELL', 'pg_isready -U worksync -d "$$POSTGRES_DB"']
     interval: 5s
     timeout: 3s
     retries: 10
+
+x-postgres-exporter: &postgres-exporter
+  image: quay.io/prometheuscommunity/postgres-exporter:v0.16.0
+  # stat_bgwriter still queries columns PostgreSQL 17 moved to pg_stat_checkpointer.
+  command: [--no-collector.stat_bgwriter]
+  restart: unless-stopped
+  environment: &postgres-exporter-env
+    DATA_SOURCE_USER: worksync
+    DATA_SOURCE_PASS: ${POSTGRES_PASSWORD:-worksync}
 
 services:
   # ---------------------------------------------------------------- databases
@@ -181,7 +190,7 @@ services:
     volumes:
       - ./infra/prometheus:/etc/prometheus:ro
       - prometheus:/prometheus
-    ports: ['9090:9090']
+    ports: ['${PROMETHEUS_PORT:-9090}:9090']
 
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:v0.49.1
@@ -194,6 +203,57 @@ services:
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
       - /dev/disk/:/dev/disk:ro
+
+  # Host CPU, memory, disk and network (under Docker Desktop: the Docker VM).
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    restart: unless-stopped
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/rootfs
+      - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+
+  # One postgres_exporter per database: connections, transactions, rows, locks.
+  auth-db-exporter:
+    <<: *postgres-exporter
+    environment:
+      { <<: *postgres-exporter-env, DATA_SOURCE_URI: 'auth-db:5432/auth_db?sslmode=disable' }
+    depends_on: [auth-db]
+
+  organization-db-exporter:
+    <<: *postgres-exporter
+    environment:
+      { <<: *postgres-exporter-env, DATA_SOURCE_URI: 'organization-db:5432/org_db?sslmode=disable' }
+    depends_on: [organization-db]
+
+  project-db-exporter:
+    <<: *postgres-exporter
+    environment:
+      { <<: *postgres-exporter-env, DATA_SOURCE_URI: 'project-db:5432/project_db?sslmode=disable' }
+    depends_on: [project-db]
+
+  document-db-exporter:
+    <<: *postgres-exporter
+    environment:
+      {
+        <<: *postgres-exporter-env,
+        DATA_SOURCE_URI: 'document-db:5432/document_db?sslmode=disable',
+      }
+    depends_on: [document-db]
+
+  notification-db-exporter:
+    <<: *postgres-exporter
+    environment:
+      {
+        <<: *postgres-exporter-env,
+        DATA_SOURCE_URI: 'notification-db:5432/notification_db?sslmode=disable',
+      }
+    depends_on: [notification-db]
 
   # Logs: Alloy reads every container's stdout from the Docker socket and ships
   # it to Loki, labelled by compose service, with request_id kept for search.
