@@ -1,0 +1,21 @@
+# Where each service lives. Rendered at container start by the nginx image's
+# envsubst step into /etc/nginx/conf.d/upstreams.conf, which nginx.conf includes
+# inside its server block.
+#
+# The defaults (set in gateway/Dockerfile) are the docker compose service names.
+# On Render each one is the service's public URL, e.g.
+#   AUTH_SERVICE_URL=https://worksync-auth-service.onrender.com
+# Scheme + host only: no path and no trailing slash, or nginx would replace the
+# request path with it.
+
+# Whatever DNS server the container was given (/etc/resolv.conf): Docker's
+# embedded DNS under compose, the platform's resolver on Render. Resolving at
+# request time (through the variables below) means the gateway starts even if a
+# service is down, and finds it again after it restarts with a new IP.
+resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+
+set $auth_service         ${AUTH_SERVICE_URL};
+set $organization_service ${ORGANIZATION_SERVICE_URL};
+set $project_service      ${PROJECT_SERVICE_URL};
+set $document_service     ${DOCUMENT_SERVICE_URL};
+set $notification_service ${NOTIFICATION_SERVICE_URL};

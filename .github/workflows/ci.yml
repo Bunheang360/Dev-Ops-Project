@@ -15,8 +15,9 @@ name: CI/CD
 #            fix), and only then push it to Docker Hub, tagged with the commit
 #            SHA and `latest`.
 #  deploy    after images: call the Render deploy hook of each affected service
-#            with the image tagged by this commit. The frontend is hosted on
-#            Vercel, which builds and deploys it from Git by itself.
+#            with the image tagged by this commit. That includes the gateway,
+#            which carries the built frontend; Vercel, if connected, deploys its
+#            own copy of the frontend from Git by itself.
 #
 #  Pull requests (and manual runs on other branches) are a dry run of the same
 #  pipeline: images are built and scanned, but never pushed or deployed. Only
@@ -116,7 +117,7 @@ jobs:
           project-service|backend/project-service/Dockerfile|backend/project-service/|RENDER_HOOK_PROJECT
           document-service|backend/document-service/Dockerfile|backend/document-service/|RENDER_HOOK_DOCUMENT
           notification-service|backend/notification-service/Dockerfile|backend/notification-service/|RENDER_HOOK_NOTIFICATION
-          gateway|gateway/Dockerfile|gateway/ frontend/|-'
+          gateway|gateway/Dockerfile|gateway/ frontend/|RENDER_HOOK_GATEWAY'
           # Changes here can affect every image.
           shared='packages/ package.json package-lock.json tsconfig.service.json .github/workflows/ci.yml'
 
@@ -238,7 +239,7 @@ jobs:
       # Each Render web service runs the image this run just pushed. Its deploy
       # hook (Render → service → Settings → Deploy Hook) is a GitHub secret; the
       # imgURL parameter pins the deploy to this commit's tag instead of latest.
-      # The frontend is not here: Vercel deploys it from Git on its own.
+      # The gateway image carries the built frontend, so this also ships it.
       - name: Trigger Render deploy
         env:
           HOOK: ${{ secrets[matrix.hook] }}
