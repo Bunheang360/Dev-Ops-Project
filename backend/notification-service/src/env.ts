@@ -11,7 +11,12 @@ export const envShape = {
    * its links — is written to the log instead, so invite, reset and verification
    * flows work end to end with no provider account.
    */
-  RESEND_API_KEY: z.string().startsWith('re_').optional(),
+  // Compose passes `${RESEND_API_KEY:-}`, i.e. an empty string when unset: treat
+  // that as "no key" rather than an invalid one.
+  RESEND_API_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().startsWith('re_').optional(),
+  ),
   MAIL_FROM: z.string().default('WorkSync <onboarding@resend.dev>'),
   MAIL_REPLY_TO: z.string().email().optional(),
 
