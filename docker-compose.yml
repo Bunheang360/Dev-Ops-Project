@@ -1,0 +1,240 @@
+# WorkSync — the whole system on one machine.
+#
+#   cp .env.example .env          # then fill in the three secrets
+#   docker compose up --build
+#
+#   App ............ http://localhost:8080
+#   Grafana ........ http://localhost:3000   (admin / GRAFANA_ADMIN_PASSWORD)
+#   Prometheus ..... http://localhost:9090
+#
+# Five services, each with its OWN Postgres container — no service can read
+# another's tables; they talk over REST on the internal network instead. Only
+# the gateway (8080) and the monitoring UIs are published to the host.
+#
+# Each service image is built from backend/<name>/Dockerfile. The build context
+# is the repository root because every service needs the lockfile and the
+# shared packages. To run the images CI pushed to Docker Hub instead of building,
+# add docker-compose.prod.yml (see that file).
+#
+# The hosted app (Vercel + Render) does not use this file; it is for running
+# everything locally, including the monitoring stack below.
+
+name: worksync
+
+x-service-env: &service-env
+  NODE_ENV: ${NODE_ENV:-development}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in .env}
+  INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?Set INTERNAL_API_TOKEN in .env}
+  CORS_ORIGINS: ${APP_URL:-http://localhost:8080}
+  AUTH_SERVICE_URL: http://auth-service:4001
+  ORGANIZATION_SERVICE_URL: http://organization-service:4002
+  PROJECT_SERVICE_URL: http://project-service:4003
+  DOCUMENT_SERVICE_URL: http://document-service:4004
+  NOTIFICATION_SERVICE_URL: http://notification-service:4005
+
+# Healthcheck that works in any Node image (alpine or debian): no curl/wget needed.
+x-node-healthcheck: &node-healthcheck
+  test:
+    - CMD
+    - node
+    - -e
+    - "fetch('http://127.0.0.1:'+process.env.PORT+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  interval: 15s
+  timeout: 5s
+  retries: 5
+  start_period: 30s
+
+x-postgres: &postgres
+  image: postgres:17-alpine
+  restart: unless-stopped
+  environment: &postgres-env
+    POSTGRES_USER: worksync
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-worksync}
+  healthcheck:
+    test: ['CMD-SHELL', 'pg_isready -U worksync']
+    interval: 5s
+    timeout: 3s
+    retries: 10
+
+services:
+  # ---------------------------------------------------------------- databases
+  auth-db:
+    <<: *postgres
+    environment: { <<: *postgres-env, POSTGRES_DB: auth_db }
+    volumes: [auth-db:/var/lib/postgresql/data]
+
+  organization-db:
+    <<: *postgres
+    environment: { <<: *postgres-env, POSTGRES_DB: org_db }
+    volumes: [organization-db:/var/lib/postgresql/data]
+
+  project-db:
+    <<: *postgres
+    environment: { <<: *postgres-env, POSTGRES_DB: project_db }
+    volumes: [project-db:/var/lib/postgresql/data]
+
+  document-db:
+    <<: *postgres
+    environment: { <<: *postgres-env, POSTGRES_DB: document_db }
+    volumes: [document-db:/var/lib/postgresql/data]
+
+  notification-db:
+    <<: *postgres
+    environment: { <<: *postgres-env, POSTGRES_DB: notification_db }
+    volumes: [notification-db:/var/lib/postgresql/data]
+
+  # ----------------------------------------------------------------- services
+  auth-service:
+    image: ${DOCKERHUB_NAMESPACE:-chhengbunheang}/worksync-auth-service:${IMAGE_TAG:-latest}
+    build: { context: ., dockerfile: backend/auth-service/Dockerfile }
+    restart: unless-stopped
+    environment:
+      <<: *service-env
+      PORT: 4001
+      DATABASE_URL: postgresql://worksync:${POSTGRES_PASSWORD:-worksync}@auth-db:5432/auth_db
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET in .env}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${APP_URL:-http://localhost:8080}/api/auth/google/callback
+    depends_on:
+      auth-db: { condition: service_healthy }
+    healthcheck: *node-healthcheck
+
+  organization-service:
+    image: ${DOCKERHUB_NAMESPACE:-chhengbunheang}/worksync-organization-service:${IMAGE_TAG:-latest}
+    build: { context: ., dockerfile: backend/organization-service/Dockerfile }
+    restart: unless-stopped
+    environment:
+      <<: *service-env
+      PORT: 4002
+      DATABASE_URL: postgresql://worksync:${POSTGRES_PASSWORD:-worksync}@organization-db:5432/org_db
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      DEFAULT_ORG_PLAN: ${DEFAULT_ORG_PLAN:-PRO}
+    depends_on:
+      organization-db: { condition: service_healthy }
+    healthcheck: *node-healthcheck
+
+  project-service:
+    image: ${DOCKERHUB_NAMESPACE:-chhengbunheang}/worksync-project-service:${IMAGE_TAG:-latest}
+    build: { context: ., dockerfile: backend/project-service/Dockerfile }
+    restart: unless-stopped
+    environment:
+      <<: *service-env
+      PORT: 4003
+      DATABASE_URL: postgresql://worksync:${POSTGRES_PASSWORD:-worksync}@project-db:5432/project_db
+    depends_on:
+      project-db: { condition: service_healthy }
+    healthcheck: *node-healthcheck
+
+  document-service:
+    image: ${DOCKERHUB_NAMESPACE:-chhengbunheang}/worksync-document-service:${IMAGE_TAG:-latest}
+    build: { context: ., dockerfile: backend/document-service/Dockerfile }
+    restart: unless-stopped
+    environment:
+      <<: *service-env
+      PORT: 4004
+      DATABASE_URL: postgresql://worksync:${POSTGRES_PASSWORD:-worksync}@document-db:5432/document_db
+    depends_on:
+      document-db: { condition: service_healthy }
+    healthcheck: *node-healthcheck
+
+  notification-service:
+    image: ${DOCKERHUB_NAMESPACE:-chhengbunheang}/worksync-notification-service:${IMAGE_TAG:-latest}
+    build: { context: ., dockerfile: backend/notification-service/Dockerfile }
+    restart: unless-stopped
+    environment:
+      <<: *service-env
+      PORT: 4005
+      DATABASE_URL: postgresql://worksync:${POSTGRES_PASSWORD:-worksync}@notification-db:5432/notification_db
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-WorkSync <onboarding@resend.dev>}
+    depends_on:
+      notification-db: { condition: service_healthy }
+    healthcheck: *node-healthcheck
+
+  # ------------------------------------------------------------------ gateway
+  gateway:
+    image: ${DOCKERHUB_NAMESPACE:-chhengbunheang}/worksync-gateway:${IMAGE_TAG:-latest}
+    build: { context: ., dockerfile: gateway/Dockerfile }
+    restart: unless-stopped
+    ports: ['${GATEWAY_PORT:-8080}:8080']
+    depends_on:
+      - auth-service
+      - organization-service
+      - project-service
+      - document-service
+      - notification-service
+
+  # ------------------------------------------------------------ observability
+  # Metrics: every service exposes /metrics; Prometheus scrapes them and
+  # cAdvisor (per-container CPU/memory) every 15s.
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./infra/prometheus:/etc/prometheus:ro
+      - prometheus:/prometheus
+    ports: ['9090:9090']
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    restart: unless-stopped
+    privileged: true
+    devices: [/dev/kmsg]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+
+  # Logs: Alloy reads every container's stdout from the Docker socket and ships
+  # it to Loki, labelled by compose service, with request_id kept for search.
+  loki:
+    image: grafana/loki:3.3.2
+    restart: unless-stopped
+    command: -config.file=/etc/loki/config.yml
+    volumes:
+      - ./infra/loki/config.yml:/etc/loki/config.yml:ro
+      - loki:/loki
+
+  alloy:
+    image: grafana/alloy:v1.5.1
+    restart: unless-stopped
+    command: run /etc/alloy/config.alloy --storage.path=/var/lib/alloy/data
+    volumes:
+      - ./infra/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/worksync.json
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    ports: ['3000:3000']
+    depends_on: [prometheus, loki]
+
+volumes:
+  auth-db:
+  organization-db:
+  project-db:
+  document-db:
+  notification-db:
+  prometheus:
+  loki:
+  grafana:

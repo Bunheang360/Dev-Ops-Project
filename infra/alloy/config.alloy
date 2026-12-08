@@ -1,0 +1,62 @@
+// Grafana Alloy: collects every container's stdout through the Docker socket and
+// pushes it to Loki.
+//
+// Labels (indexed, low-cardinality): service (compose service name), container, level.
+// Structured metadata (searchable, not indexed): request_id.
+//
+// Find everything one request did, across the gateway and every service:
+//   {service=~".+"} | request_id="<id from the X-Request-Id response header>"
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.relabel.containers.output
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [loki.process.json.receiver]
+}
+
+// Services and the gateway log one JSON object per line. Lift `level` into a
+// label and `request_id` into structured metadata; anything that is not JSON
+// (Postgres, Grafana itself) passes through unchanged.
+loki.process "json" {
+  stage.json {
+    expressions = {
+      level      = "level",
+      request_id = "request_id",
+    }
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  stage.structured_metadata {
+    values = { request_id = "" }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

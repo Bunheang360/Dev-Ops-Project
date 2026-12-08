@@ -1,0 +1,40 @@
+# Release overrides: run the images CI pushed to Docker Hub instead of building
+# from source. Used together with the base file, on any machine with Docker:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
+#
+# The images come from Docker Hub (pushed by the CI `images` job), so this needs
+# only the compose files, infra/ configs and a .env — no source code and no
+# Node.js toolchain. (The hosted app runs the same images on Render.)
+#
+# Set in .env:
+#   DOCKERHUB_NAMESPACE=<your Docker Hub username or organization>
+#   IMAGE_TAG=latest            (or a commit SHA to pin/roll back a release)
+#   APP_URL=https://your-domain (or http://<server-ip>:8080 for a quick demo)
+#   COOKIE_SECURE=true          (only when APP_URL is https://)
+
+x-prod: &prod
+  pull_policy: always
+  environment:
+    NODE_ENV: production
+
+services:
+  auth-service:
+    <<: *prod
+    environment:
+      NODE_ENV: production
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  organization-service: *prod
+  project-service: *prod
+  document-service: *prod
+  notification-service: *prod
+  gateway:
+    pull_policy: always
+    # !override replaces the base file's ports instead of adding to them.
+    ports: !override ['${GATEWAY_PORT:-80}:8080']
+
+  # Monitoring UIs stay reachable for the demo; restrict these ports in the
+  # cloud firewall (or put them behind the gateway with auth) for real use.
+  prometheus:
+    ports: !override ['127.0.0.1:9090:9090']
