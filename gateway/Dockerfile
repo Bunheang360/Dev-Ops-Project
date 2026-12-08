@@ -21,7 +21,15 @@ RUN npm run build -w frontend
 
 # ---- 2. serve it ------------------------------------------------------------------
 # The unprivileged variant runs nginx as a non-root user on port 8080.
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+# Mainline: nginx recommends it for most deployments, and it gets security
+# fixes first (1.30.6 stable still has critical CVEs fixed in 1.31.x).
+FROM nginxinc/nginx-unprivileged:1.31-alpine
+
+# Pull in Alpine security fixes released after the base image was built, then
+# drop back to the image's unprivileged nginx user.
+USER root
+RUN apk upgrade --no-cache
+USER 101
 
 # Where the services are. Defaults are the docker compose names; on Render set
 # each to the service's https://….onrender.com URL. The image's entrypoint

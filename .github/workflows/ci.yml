@@ -1,16 +1,27 @@
 name: CI/CD
 
-# verify → images → deploy
+# verify + security → changes → images → deploy
 #
-#  verify  every push and pull request: format, lint, typecheck, tests, build.
-#  images  every push to main, after verify: build one Docker image per service
-#          plus the gateway and push them to Docker Hub, tagged with the commit
-#          SHA and `latest`. A service without a Dockerfile yet is skipped, so
-#          the pipeline stays green while the team adds them one by one.
-#  deploy  every push to main, after images: call each Render deploy hook (the
-#          five services and the gateway, which serves the frontend) with the
-#          image tagged by this commit. Vercel, if connected, deploys its own
-#          copy of the frontend from Git.
+#  verify    every push and pull request: format, lint, typecheck, tests, build.
+#  security  every push and pull request, alongside verify:
+#              Gitleaks   scans the whole git history for committed secrets.
+#              npm audit  checks production dependencies; fails on critical.
+#  changes   works out which images are affected, from the files changed: by
+#            the push on main, or by the whole pull request. A change under
+#            packages/, the root package files or this workflow rebuilds
+#            everything, as does running the workflow by hand.
+#  images    after verify, security and changes: build each affected image,
+#            scan it with Trivy (fails on a critical vulnerability that has a
+#            fix), and only then push it to Docker Hub, tagged with the commit
+#            SHA and `latest`.
+#  deploy    after images: call the Render deploy hook of each affected service
+#            with the image tagged by this commit. That includes the gateway,
+#            which carries the built frontend; Vercel, if connected, deploys its
+#            own copy of the frontend from Git by itself.
+#
+#  Pull requests (and manual runs on other branches) are a dry run of the same
+#  pipeline: images are built and scanned, but never pushed or deployed. Only
+#  main publishes.
 
 on:
   push:
@@ -20,7 +31,13 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a run on main: with path filters, a cancelled run's changes
+  # would not be rebuilt by the next one.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1
+  TRIVY_IMAGE: aquasec/trivy:0.77.0
 
 jobs:
   verify:
@@ -28,9 +45,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -53,86 +70,171 @@ jobs:
       - name: Build
         run: npm run build
 
+  security:
+    name: Secrets and dependency scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # Gitleaks scans every commit, not just the last one
+
+      - name: Gitleaks (secrets in git history)
+        run: docker run --rm -v "$PWD:/repo" "$GITLEAKS_IMAGE" git /repo --redact --no-banner -v
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # Lists every known vulnerability in production dependencies; fails the
+      # build only on critical ones. High ones are reported here to be fixed in
+      # their own pull requests (some need a major upgrade, e.g. zod 4, Prisma 7).
+      - name: npm audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=critical
+
+  changes:
+    name: Detect changed images
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.pick.outputs.images }}
+      deploys: ${{ steps.pick.outputs.deploys }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Pick images to build
+        id: pick
+        env:
+          # On a pull request: everything the PR changes against its base.
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          # name | Dockerfile | paths that affect it | Render hook secret ("-" = not on Render)
+          targets='auth-service|backend/auth-service/Dockerfile|backend/auth-service/|RENDER_HOOK_AUTH
+          organization-service|backend/organization-service/Dockerfile|backend/organization-service/|RENDER_HOOK_ORGANIZATION
+          project-service|backend/project-service/Dockerfile|backend/project-service/|RENDER_HOOK_PROJECT
+          document-service|backend/document-service/Dockerfile|backend/document-service/|RENDER_HOOK_DOCUMENT
+          notification-service|backend/notification-service/Dockerfile|backend/notification-service/|RENDER_HOOK_NOTIFICATION
+          gateway|gateway/Dockerfile|gateway/ frontend/|RENDER_HOOK_GATEWAY'
+          # Changes here can affect every image.
+          shared='packages/ package.json package-lock.json tsconfig.service.json .github/workflows/ci.yml'
+
+          all=false
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$BEFORE" ] \
+             || [ "$BEFORE" = 0000000000000000000000000000000000000000 ] \
+             || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            all=true
+            echo "Building everything ($EVENT, before=${BEFORE:-none})."
+          else
+            changed=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+            printf 'Changed files:\n%s\n' "$changed"
+          fi
+
+          touched() { # touched <space-separated path prefixes>
+            for p in $1; do
+              grep -q "^$p" <<<"$changed" && return 0
+            done
+            return 1
+          }
+
+          images='[]'; deploys='[]'
+          while IFS='|' read -r name dockerfile paths hook; do
+            name=$(echo "$name" | xargs)
+            if [ ! -f "$dockerfile" ]; then
+              echo "::warning title=$name::$dockerfile not written yet — skipping this image."
+              continue
+            fi
+            if [ "$all" = true ] || touched "$shared" || touched "$paths"; then
+              images=$(jq -c --arg n "$name" --arg f "$dockerfile" '. + [{name: $n, dockerfile: $f}]' <<<"$images")
+              if [ "$hook" != "-" ]; then
+                deploys=$(jq -c --arg n "$name" --arg h "$hook" '. + [{name: $n, hook: $h}]' <<<"$deploys")
+              fi
+            fi
+          done <<<"$targets"
+
+          echo "Images: $images"
+          echo "Deploys: $deploys"
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          echo "deploys=$deploys" >> "$GITHUB_OUTPUT"
+
   images:
     name: Image · ${{ matrix.name }}
-    needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [verify, security, changes]
+    if: needs.changes.outputs.images != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: auth-service
-            dockerfile: backend/auth-service/Dockerfile
-          - name: organization-service
-            dockerfile: backend/organization-service/Dockerfile
-          - name: project-service
-            dockerfile: backend/project-service/Dockerfile
-          - name: document-service
-            dockerfile: backend/document-service/Dockerfile
-          - name: notification-service
-            dockerfile: backend/notification-service/Dockerfile
-          - name: gateway
-            dockerfile: gateway/Dockerfile
+        include: ${{ fromJSON(needs.changes.outputs.images) }}
+    env:
+      REPO: docker.io/${{ secrets.DOCKERHUB_USERNAME || 'dry-run' }}/worksync-${{ matrix.name }}
+      # Only a push to main (or a manual run on main) publishes images.
+      PUBLISH: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Check the Dockerfile exists
-        id: exists
-        run: |
-          if [ -f "${{ matrix.dockerfile }}" ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=${{ matrix.name }}::${{ matrix.dockerfile }} not written yet — skipping this image."
-          fi
+      - uses: actions/checkout@v7
 
       - name: Log in to Docker Hub
-        if: steps.exists.outputs.present == 'true'
-        uses: docker/login-action@v3
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - uses: docker/setup-buildx-action@v3
-        if: steps.exists.outputs.present == 'true'
+      - uses: docker/setup-buildx-action@v4
 
-      - name: Build and push
-        if: steps.exists.outputs.present == 'true'
-        uses: docker/build-push-action@v6
+      # Build into the local Docker engine first, so nothing reaches Docker Hub
+      # before Trivy has passed it.
+      - name: Build
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ${{ matrix.dockerfile }}
-          push: true
+          load: true
+          push: false
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/worksync-${{ matrix.name }}:${{ github.sha }}
-            ${{ secrets.DOCKERHUB_USERNAME }}/worksync-${{ matrix.name }}:latest
+            ${{ env.REPO }}:${{ github.sha }}
+            ${{ env.REPO }}:latest
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
+      - name: Trivy report (high and critical)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
+            "$TRIVY_IMAGE" image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 \
+            "$REPO:$GITHUB_SHA"
+
+      - name: Trivy gate (fail on fixable critical)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
+            "$TRIVY_IMAGE" image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            --skip-db-update --quiet "$REPO:$GITHUB_SHA"
+
+      - name: Push
+        if: env.PUBLISH == 'true'
+        run: |
+          docker push "$REPO:$GITHUB_SHA"
+          docker push "$REPO:latest"
+
+      - name: Dry run summary
+        if: env.PUBLISH != 'true'
+        run: |
+          echo "::notice title=${{ matrix.name }}::Dry run: image built and passed Trivy; not pushed (only main publishes)."
+
   deploy:
     name: Deploy · ${{ matrix.name }}
-    needs: images
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [changes, images]
+    if: >-
+      needs.changes.outputs.deploys != '[]' &&
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: auth-service
-            hook: RENDER_HOOK_AUTH
-          - name: organization-service
-            hook: RENDER_HOOK_ORGANIZATION
-          - name: project-service
-            hook: RENDER_HOOK_PROJECT
-          - name: document-service
-            hook: RENDER_HOOK_DOCUMENT
-          - name: notification-service
-            hook: RENDER_HOOK_NOTIFICATION
-          - name: gateway
-            hook: RENDER_HOOK_GATEWAY
+        include: ${{ fromJSON(needs.changes.outputs.deploys) }}
     steps:
       # Each Render web service runs the image this run just pushed. Its deploy
       # hook (Render → service → Settings → Deploy Hook) is a GitHub secret; the
