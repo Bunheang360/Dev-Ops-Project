@@ -7,7 +7,9 @@ name: CI/CD
 #          plus the gateway and push them to Docker Hub, tagged with the commit
 #          SHA and `latest`. A service without a Dockerfile yet is skipped, so
 #          the pipeline stays green while the team adds them one by one.
-#  deploy  disabled until the hosting platform is chosen (docs/TEAM-HANDOFF.md).
+#  deploy  every push to main, after images: call each service's Render deploy
+#          hook with the image tagged by this commit. The frontend is hosted on
+#          Vercel, which builds and deploys it from Git by itself.
 
 on:
   push:
@@ -109,15 +111,39 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
   deploy:
-    name: Deploy
+    name: Deploy · ${{ matrix.name }}
     needs: images
-    # TODO(project lead): turn on once the host is chosen. For a single Linux VM
-    # running docker compose, the steps are: SSH in, `git pull` the compose and
-    # infra files, then
-    #   docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
-    #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build
-    # with secrets DEPLOY_HOST, DEPLOY_USER and DEPLOY_SSH_KEY in GitHub.
-    if: false
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: auth-service
+            hook: RENDER_HOOK_AUTH
+          - name: organization-service
+            hook: RENDER_HOOK_ORGANIZATION
+          - name: project-service
+            hook: RENDER_HOOK_PROJECT
+          - name: document-service
+            hook: RENDER_HOOK_DOCUMENT
+          - name: notification-service
+            hook: RENDER_HOOK_NOTIFICATION
     steps:
-      - run: echo "Deployment target not chosen yet."
+      # Each Render web service runs the image this run just pushed. Its deploy
+      # hook (Render → service → Settings → Deploy Hook) is a GitHub secret; the
+      # imgURL parameter pins the deploy to this commit's tag instead of latest.
+      # The frontend is not here: Vercel deploys it from Git on its own.
+      - name: Trigger Render deploy
+        env:
+          HOOK: ${{ secrets[matrix.hook] }}
+          IMAGE: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/worksync-${{ matrix.name }}:${{ github.sha }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::warning title=${{ matrix.name }}::${{ matrix.hook }} secret not set — skipping deploy."
+            exit 0
+          fi
+          curl --fail --silent --show-error --get --data-urlencode "imgURL=$IMAGE" "$HOOK"
+          echo
+          echo "Render deploy started for $IMAGE"

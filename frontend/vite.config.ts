@@ -21,7 +21,7 @@ const services = {
  *  - unset — each path goes straight to the service that owns it, for running
  *    the services with `npm run dev`.
  *
- * KEEP IN SYNC with gateway/nginx.conf. Order matters (first match wins): the
+ * KEEP IN SYNC with gateway/nginx.conf and vercel.json. Order matters (first match wins): the
  * document route must come before the general projects route.
  */
 function devProxy(): Record<string, ProxyOptions> {
