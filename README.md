@@ -15,9 +15,6 @@ logging and metrics with Loki, Prometheus and Grafana.
 | [document-service](backend/document-service)         | Project docs                                           | 4004 | document_db     |
 | [notification-service](backend/notification-service) | In-app notifications, email                            | 4005 | notification_db |
 
-Architecture, call map and design decisions: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
-Team tasks and next steps: **[docs/TEAM-HANDOFF.md](docs/TEAM-HANDOFF.md)**.
-
 ## Run everything with Docker
 
 ```bash
