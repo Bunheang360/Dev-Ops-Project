@@ -218,6 +218,16 @@ services:
       - /sys:/host/sys:ro
       - /:/rootfs:ro
 
+  # Probes the hosted site (Vercel and the Render gateway) from outside: up or
+  # down, status code, response time, TLS expiry. See the `hosted-site` job in
+  # infra/prometheus/prometheus.yml.
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.25.0
+    restart: unless-stopped
+    command: [--config.file=/etc/blackbox/config.yml]
+    volumes:
+      - ./infra/blackbox/config.yml:/etc/blackbox/config.yml:ro
+
   # One postgres_exporter per database: connections, transactions, rows, locks.
   auth-db-exporter:
     <<: *postgres-exporter

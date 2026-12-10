@@ -9,8 +9,8 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: '{{ $labels.service }} is down'
-          description: 'Prometheus has not been able to scrape {{ $labels.service }} for 1 minute.'
+          summary: '{{ $labels.service }} ({{ $labels.env }}) is down'
+          description: 'Prometheus has not been able to scrape {{ $labels.service }} ({{ $labels.env }}) for 1 minute.'
 
       - alert: HighErrorRate
         expr: |
@@ -39,3 +39,14 @@ groups:
           severity: warning
         annotations:
           summary: '{{ $labels.service }} cannot reach {{ $labels.target }}'
+
+      # The hosted site as a visitor sees it (blackbox probes of Vercel and the
+      # Render gateway). 2 minutes, so a free instance waking up does not fire it.
+      - alert: HostedSiteDown
+        expr: probe_success{job="hosted-site"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ $labels.url }} is not answering'
+          description: 'The blackbox probe of {{ $labels.url }} has failed for 2 minutes.'
