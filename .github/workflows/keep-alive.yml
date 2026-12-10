@@ -1,0 +1,72 @@
+name: Keep-alive
+
+# Every 30 minutes: call the health check of each Render service and the
+# gateway, so the hosted app wakes up and the free instances are less often
+# asleep when someone opens the site. Doubles as a smoke test of the hosted app:
+# if a service does not answer 200, this run fails and GitHub emails whoever
+# last changed the schedule below.
+#
+# Trade-offs, all because of Render's free plan:
+#   - A free instance sleeps after 15 minutes without traffic. With a ping every
+#     30 minutes it is awake roughly half the time, so a visitor can still meet
+#     a cold start (about a minute).
+#   - Every minute awake counts against the workspace's 750 free instance-hours
+#     a month. Six services, each awake about half the time, comes to roughly
+#     6 × 720 h × 0.5 ≈ 2,000 h: over the allowance within about 10 days, after
+#     which Render suspends the services until the next month. Turn this
+#     workflow off (Actions → Keep-alive → ⋯ → Disable workflow) when there is
+#     no demo coming up.
+#   - Each /api/health also queries the service's database, which wakes the
+#     Neon database too and uses its free compute time.
+#   - GitHub starts scheduled runs late when it is busy, often by 5–15 minutes.
+#
+# "Run workflow" (workflow_dispatch) wakes everything by hand, e.g. 5 minutes
+# before a demo.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  ping:
+    name: Ping · ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gateway
+            url: https://worksync-gateway.onrender.com/healthz
+          - name: auth-service
+            url: https://worksync-auth-service.onrender.com/api/health
+          - name: organization-service
+            url: https://worksync-organization-service.onrender.com/api/health
+          - name: project-service
+            url: https://worksync-project-service.onrender.com/api/health
+          - name: document-service
+            url: https://worksync-document-service.onrender.com/api/health
+          - name: notification-service
+            url: https://worksync-notification-service.onrender.com/api/health
+    steps:
+      # A sleeping instance takes up to about a minute to answer, so allow 90 s
+      # per attempt and retry a few times before calling it down.
+      - name: GET ${{ matrix.url }}
+        env:
+          URL: ${{ matrix.url }}
+        run: |
+          for attempt in 1 2 3; do
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 90 "$URL" || true)
+            echo "Attempt $attempt: HTTP $code"
+            if [ "$code" = 200 ]; then exit 0; fi
+            sleep 10
+          done
+          echo "::error title=${{ matrix.name }}::$URL did not answer 200 after 3 attempts."
+          exit 1
