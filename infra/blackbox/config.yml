@@ -1,0 +1,11 @@
+# Blackbox exporter modules. Prometheus's `hosted-site` job asks for http_2xx.
+modules:
+  http_2xx:
+    prober: http
+    # Generous, because a sleeping Render instance takes up to a minute to wake.
+    # Must stay under the job's scrape_timeout (25s) or the probe is cut off.
+    timeout: 24s
+    http:
+      valid_status_codes: [] # any 2xx
+      follow_redirects: true
+      preferred_ip_protocol: ip4

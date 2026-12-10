@@ -19,11 +19,70 @@ scrape_configs:
           - project-service:4003
           - document-service:4004
           - notification-service:4005
+        labels:
+          env: local
     relabel_configs:
       # "auth-service:4001" → service="auth-service"
       - source_labels: [__address__]
         regex: '([^:]+):\d+'
         target_label: service
+
+  # The same five services as deployed on Render: every request made through
+  # the Render gateway or the Vercel site lands in these counters. Labelled
+  # job="services" like the local ones, told apart by env="cloud", so every
+  # dashboard panel and alert works for both (Grafana's Environment switch).
+  #
+  # Scraping keeps Render's free instances awake while this Prometheus runs:
+  # 5 services × every hour it runs come out of the 750 free instance-hours a
+  # month. Run the monitoring stack for demos, not around the clock.
+  - job_name: services-cloud
+    scheme: https
+    metrics_path: /metrics
+    scrape_interval: 30s
+    # A sleeping free instance takes up to a minute to wake; the first scrapes
+    # after a long idle time fail and then catch up.
+    scrape_timeout: 25s
+    static_configs:
+      - targets:
+          - worksync-auth-service.onrender.com
+          - worksync-organization-service.onrender.com
+          - worksync-project-service.onrender.com
+          - worksync-document-service.onrender.com
+          - worksync-notification-service.onrender.com
+        labels:
+          env: cloud
+    relabel_configs:
+      # "worksync-auth-service.onrender.com" → service="auth-service"
+      - source_labels: [__address__]
+        regex: 'worksync-(.+)\.onrender\.com'
+        target_label: service
+      - target_label: job
+        replacement: services
+
+  # Uptime of the hosted site from the outside, the way a visitor reaches it:
+  # the blackbox exporter fetches each URL and reports success, status code,
+  # response time and TLS certificate expiry.
+  - job_name: hosted-site
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    scrape_interval: 30s
+    scrape_timeout: 25s
+    static_configs:
+      - targets:
+          - https://worksync-alpha.vercel.app/
+          - https://worksync-alpha.vercel.app/api/auth/providers
+          - https://worksync-gateway.onrender.com/healthz
+          - https://worksync-gateway.onrender.com/api/auth/providers
+    relabel_configs:
+      # Hand the URL to the exporter as ?target=, keep it as the `url` label,
+      # and scrape the exporter itself.
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: url
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
 
   # Per-container CPU, memory and network for every container (databases included).
   - job_name: cadvisor
